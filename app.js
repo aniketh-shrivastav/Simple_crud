@@ -48,13 +48,13 @@ app.get("/tasks", (req, res) => {
 
 app.get("/tasks/:id", (req, res) => {
   const id = Number(req.params.id);
-  const task = tasks.find((item) => item.id === id);
+  const row = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
 
-  if (!task) {
-    return res.status(404).json({ error: `Task ${req.params.id} not found` });
+  if (!row) {
+    return res.status(404).json({ error: "Task not found" });
   }
 
-  return res.status(200).json(task);
+  return res.status(200).json({ id: row.id, title: row.title, done: Boolean(row.done) });
 });
 
 // Stage 3: create a task with validation.
