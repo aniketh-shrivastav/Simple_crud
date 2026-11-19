@@ -8,14 +8,6 @@ const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
 
-// In-memory data: fallback for subsequent stages.
-let tasks = [
-  { id: 1, title: "Learn Express", done: false },
-  { id: 2, title: "Build a CRUD API", done: false },
-  { id: 3, title: "Test with Swagger UI", done: true }
-];
-let nextId = 4;
-
 // Stage 1: API information and health check.
 app.get("/", (req, res) => {
   res.status(200).json({
@@ -73,10 +65,10 @@ app.post("/tasks", (req, res) => {
 // Stage 4: update a task and delete a task.
 app.put("/tasks/:id", (req, res) => {
   const id = Number(req.params.id);
-  const task = tasks.find((item) => item.id === id);
+  const existing = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
 
-  if (!task) {
-    return res.status(404).json({ error: `Task ${req.params.id} not found` });
+  if (!existing) {
+    return res.status(404).json({ error: "Task not found" });
   }
 
   const body = req.body || {};
@@ -95,21 +87,23 @@ app.put("/tasks/:id", (req, res) => {
     return res.status(400).json({ error: "done must be a boolean" });
   }
 
-  if ("title" in body) task.title = body.title.trim();
-  if ("done" in body) task.done = body.done;
+  const newTitle = "title" in body ? body.title.trim() : existing.title;
+  const newDone = "done" in body ? (body.done ? 1 : 0) : existing.done;
 
-  return res.status(200).json(task);
+  db.prepare("UPDATE tasks SET title = ?, done = ? WHERE id = ?").run(newTitle, newDone, id);
+  const updated = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
+  return res.status(200).json({ id: updated.id, title: updated.title, done: Boolean(updated.done) });
 });
 
 app.delete("/tasks/:id", (req, res) => {
   const id = Number(req.params.id);
-  const index = tasks.findIndex((item) => item.id === id);
+  const existing = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
 
-  if (index === -1) {
-    return res.status(404).json({ error: `Task ${req.params.id} not found` });
+  if (!existing) {
+    return res.status(404).json({ error: "Task not found" });
   }
 
-  tasks.splice(index, 1);
+  db.prepare("DELETE FROM tasks WHERE id = ?").run(id);
   return res.status(204).send();
 });
 
