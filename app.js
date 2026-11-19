@@ -65,14 +65,9 @@ app.post("/tasks", (req, res) => {
     return res.status(400).json({ error: "title is required and must be a non-empty string" });
   }
 
-  const task = {
-    id: nextId++,
-    title: title.trim(),
-    done: false
-  };
-
-  tasks.push(task);
-  return res.status(201).json(task);
+  const result = db.prepare("INSERT INTO tasks (title, done) VALUES (?, 0)").run(title.trim());
+  const task = db.prepare("SELECT * FROM tasks WHERE id = ?").get(result.lastInsertRowid);
+  return res.status(201).json({ id: task.id, title: task.title, done: Boolean(task.done) });
 });
 
 // Stage 4: update a task and delete a task.
