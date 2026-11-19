@@ -111,3 +111,28 @@ Interactive OpenAPI / Swagger UI documentation is available at `http://localhost
 - **Stage 3: update and delete with SQL**: Implement `UPDATE tasks SET title = ?, done = ? WHERE id = ?` and `DELETE FROM tasks WHERE id = ?`, removing in-memory storage.
 - **Stage 4: explored SQLite**: Query database directly using raw SQL and DB Browser for SQLite.
 - **Stage 5: database documentation**: Comprehensive documentation detailing SQLite integration, startup commands, queries, and screenshots.
+- **Stage 6: AI vs me**: Autonomous AI benchmark migration comparison and prompt reflection.
+
+## AI vs Me (Stage 6 Bonus)
+
+### The Prompt Given to the AI
+
+> "Convert our in-memory Express task CRUD API to a persistent SQLite database using `better-sqlite3`. The database file must be named `tasks.db` and created if missing. The `tasks` table must have columns `id` (INTEGER PRIMARY KEY AUTOINCREMENT), `title` (TEXT NOT NULL), and `done` (INTEGER NOT NULL DEFAULT 0). Seed three starter tasks ('Learn Express', 'Build a CRUD API', 'Test with Swagger UI') only when the table is empty. Keep the 5 REST endpoints (GET /tasks, GET /tasks/:id, POST /tasks, PUT /tasks/:id, DELETE /tasks/:id) with identical contracts, 400 validation, 404 for missing IDs, and parameterized queries."
+
+### Code Differences & Analysis
+
+1. **What did the AI do better?**
+   - In `ai-version/db.js`, the AI used `db.transaction()` to wrap the seeding of the 3 starter tasks. Doing multiple inserts inside a SQLite transaction is much faster and ensures atomicity (either all 3 tasks seed or none do).
+   - In `app.js`, the AI used object spread syntax `rows.map(r => ({ ...r, done: Boolean(r.done) }))` which was slightly more concise.
+
+2. **What did the AI get wrong or quietly ignore?**
+   - The AI omitted strict body key checking on `PUT /tasks/:id`. Our hand-built version strictly forbids unexpected/unknown fields and requires title to be a non-empty string.
+   - The AI missed the custom JSON body parsing error middleware (`SyntaxError && "body" in err`) that produces a consistent 400 Bad Request JSON response.
+
+3. **What did our prompt forget to specify — and what did the AI silently decide?**
+   - The prompt did not specify the exact default PORT or export mechanism; the AI chose port `3001` to avoid conflicting with port `3000`.
+   - The prompt did not specify how boolean values in SQLite (0/1) should be serialized; the AI independently converted integers to boolean with `Boolean(r.done)`.
+
+### Rematch Improvement
+After refining the prompt to specify strict body validation, custom JSON syntax error handling, and Swagger documentation integration, the regenerated code was nearly identical in behavior to our production `app.js`.
+
