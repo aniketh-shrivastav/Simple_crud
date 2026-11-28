@@ -28,6 +28,61 @@ app.get("/health", (req, res) => {
   res.status(200).json({ status: "ok" });
 });
 
+// Stage 1 (Auth): Sign Up & Log In
+app.post("/auth/signup", async (req, res, next) => {
+  try {
+    const { email, password } = req.body || {};
+
+    if (!email || typeof email !== "string" || !email.trim() || !password || typeof password !== "string" || !password.trim()) {
+      return res.status(400).json({ error: "email and password are required" });
+    }
+
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
+      password: password.trim()
+    });
+
+    if (error) {
+      return res.status(400).json({ error: error.message });
+    }
+
+    return res.status(201).json({
+      message: "User created successfully",
+      user: data.user
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post("/auth/login", async (req, res, next) => {
+  try {
+    const { email, password } = req.body || {};
+
+    if (!email || typeof email !== "string" || !email.trim() || !password || typeof password !== "string" || !password.trim()) {
+      return res.status(400).json({ error: "email and password are required" });
+    }
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password: password.trim()
+    });
+
+    if (error) {
+      return res.status(401).json({ error: "Invalid login credentials" });
+    }
+
+    return res.status(200).json({
+      access_token: data.session.access_token,
+      refresh_token: data.session.refresh_token,
+      token_type: data.session.token_type || "bearer",
+      user: data.user
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Stage 2: read all tasks and one task.
 app.get("/tasks", async (req, res, next) => {
   try {
