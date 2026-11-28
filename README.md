@@ -121,3 +121,26 @@ Visit `http://localhost:3000/docs` in your browser:
 - **Stage 3: full CRUD on Postgres**: Implement parameterized `POST /tasks` (`RETURNING *`), `PUT /tasks/:id`, and `DELETE /tasks/:id`.
 - **Stage 4: docker-compose the whole stack**: Create `Dockerfile` and `compose.yaml` with persistent volume `taskdata`.
 - **Stage 5: one-command stack + docs**: Document single-command startup, `.env.example`, curl samples, and DB inspection.
+- **Stage 6: AI vs me**: Autonomous AI rematch comparing containerized Docker + Postgres implementations.
+
+## AI vs Me (Stage 6 Bonus)
+
+### The Prompt Given to the AI
+
+> "Containerize our Express task CRUD API with PostgreSQL. Use `pg` as the database driver and connect via `DATABASE_URL` from `.env`. Auto-create the `tasks` table with columns `id SERIAL PRIMARY KEY`, `title TEXT NOT NULL`, and `done BOOLEAN DEFAULT false`, and seed 3 starter tasks only when empty. Implement all 5 CRUD routes using parameterized queries (`$1`), keeping 400 and 404 error responses. Create a `Dockerfile` and a `compose.yaml` file defining `api` and `db` services with persistent volume storage for PostgreSQL so data survives a full restart."
+
+### Code Differences & Analysis
+
+1. **What did the AI do better?**
+   - The AI generated a very concise multi-row SQL INSERT query: `INSERT INTO tasks (title, done) VALUES ('Learn Express', false), ('Build a CRUD API', false), ('Test with Swagger UI', true);` for seeding starter data.
+   - The AI's `compose.yaml` configuration kept port mappings and service dependencies simple and functional.
+
+2. **What did the AI get wrong or quietly ignore?**
+   - In `app.js`, the AI omitted database connection retry logic: if PostgreSQL container took a few seconds to initialize, the AI app crashed immediately upon starting instead of retrying the connection.
+   - The AI missed strict body validation on `PUT /tasks/:id` (allowing empty body or unexpected fields to bypass without a 400 Bad Request error).
+   - The AI left out OpenAPI / Swagger UI integration in its quarantine version.
+
+3. **What did our prompt forget to specify — and what did the AI silently decide?**
+   - Our prompt did not specify the target port for quarantine; the AI defaulted to `3001` to prevent port collisions with the main app on `3000`.
+   - The prompt did not specify `.dockerignore`; the AI omitted `.dockerignore`, which could lead to unwanted host `node_modules` being copied into the container build context.
+

@@ -1,28 +1,34 @@
-const Database = require("better-sqlite3");
-const path = require("path");
+const { Pool } = require("pg");
 
-const db = new Database(path.join(__dirname, "tasks.db"));
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL || "postgres://postgres:dev@localhost:5432/tasks"
+});
 
-db.exec(`
-  CREATE TABLE IF NOT EXISTS tasks (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    title TEXT NOT NULL,
-    done INTEGER NOT NULL DEFAULT 0
-  )
-`);
-
-const count = db.prepare("SELECT COUNT(*) AS count FROM tasks").get().count;
-if (count === 0) {
-  const insert = db.prepare("INSERT INTO tasks (title, done) VALUES (@title, @done)");
-  const insertMany = db.transaction((tasks) => {
-    for (const task of tasks) insert.run(task);
-  });
-  insertMany([
-    { title: "Learn Express", done: 0 },
-    { title: "Build a CRUD API", done: 0 },
-    { title: "Test with Swagger UI", done: 1 }
-  ]);
+async function init() {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS tasks (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        done BOOLEAN DEFAULT false
+      );
+    `);
+    const check = await pool.query("SELECT COUNT(*) FROM tasks;");
+    if (parseInt(check.rows[0].count, 10) === 0) {
+      await pool.query(`
+        INSERT INTO tasks (title, done) VALUES 
+          ('Learn Express', false),
+          ('Build a CRUD API', false),
+          ('Test with Swagger UI', true);
+      `);
+    }
+  } catch (err) {
+    console.error("AI DB init error:", err.message);
+  }
 }
 
-module.exports = db;
+init();
 
+module.exports = {
+  query: (text, params) => pool.query(text, params)
+};
