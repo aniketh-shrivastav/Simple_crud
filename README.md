@@ -1,146 +1,124 @@
-# Task CRUD API (Containerized PostgreSQL Stack)
+# Task & Auth API (Supabase Auth & JWT Protection)
 
-A production-ready REST API built with Node.js, Express, PostgreSQL, Docker, and Docker Compose. This repository demonstrates how to take a CRUD API and run it against a real PostgreSQL database inside a Docker container, with zero host setup required.
+A secure, production-ready REST API built with Node.js, Express, Supabase Auth, PostgreSQL, and Swagger UI. This assignment (FlyRank Backend Track Week 2 - Assignment A4) implements complete authentication: user sign up, login, token verification, route protection middleware, and Swagger Bearer authorization.
 
-## One Command to Run Everything
+---
 
-To start both the API server and the PostgreSQL database container:
+## What This Project Is
 
-```bash
-docker compose up
-```
+This API demonstrates user authentication and authorization using **Supabase Auth** as the external Identity Provider (IdP):
+- User credentials (email and password) are handled securely by Supabase.
+- Upon login, Supabase signs and returns a **JSON Web Token (JWT)** access token.
+- Protected endpoints require an `Authorization: Bearer <token>` header.
+- A reusable Express middleware function validates incoming tokens with Supabase and attaches `req.user` before granting access.
 
-*(To run detached in background: `docker compose up -d`)*
+---
 
-Once started:
-- API is running at: `http://localhost:3000`
-- Swagger UI documentation: `http://localhost:3000/docs`
-- Health check: `http://localhost:3000/health`
-- Database runs on port: `5432`
+## Setup & Environment Variables
 
-To shut down the stack while keeping data safe in the persistent volume:
-
-```bash
-docker compose down
-```
-
-## Environment Variables
-
-Copy `.env.example` to `.env` before running locally outside Docker:
+Copy `.env.example` to `.env` and fill in your Supabase project credentials:
 
 ```bash
 cp .env.example .env
 ```
 
-| Variable | Description | Default / Example Value |
+| Variable | Description | Example / Default |
 |---|---|---|
-| `DATABASE_URL` | PostgreSQL connection string | `postgres://postgres:dev@localhost:5432/tasks` (local) or `postgres://postgres:dev@db:5432/tasks` (docker) |
+| `SUPABASE_URL` | Your Supabase project URL | `https://your-project-id.supabase.co` |
+| `SUPABASE_KEY` | Your Supabase anon public API key | `eyJhbGciOi...` |
+| `DATABASE_URL` | PostgreSQL connection string | `postgres://postgres:dev@localhost:5432/tasks` |
 | `PORT` | API server port | `3000` |
 
-> **Note:** `.env` is git-ignored to prevent leaking database passwords and secrets. `.env.example` is committed as a reference template.
+> ⚠️ **CRITICAL SECURITY NOTE:** `.env` is listed in `.gitignore` and is never committed to GitHub. Only `.env.example` containing placeholder keys is tracked.
 
-## Database Verification (PostgreSQL in Docker)
+---
 
-Access the running database container with `psql` to view relations and query tasks:
+## One Command to Run
 
-```bash
-docker exec -it taskdb psql -U postgres -d tasks
-```
-
-Inside `psql`:
-```sql
-\dt
-SELECT * FROM tasks;
-```
-
-![PostgreSQL Database Screenshot](./docs/postgres-db-screenshot.png)
-
-## Endpoints
-
-| Method | Path | Purpose | Success Status |
-|---|---|---|---|
-| GET | `/` | API Information | 200 OK |
-| GET | `/health` | Health Check | 200 OK |
-| GET | `/tasks` | List all tasks | 200 OK |
-| GET | `/tasks/:id` | Get single task | 200 OK |
-| POST | `/tasks` | Create new task | 201 Created |
-| PUT | `/tasks/:id` | Update title and/or done | 200 OK |
-| DELETE | `/tasks/:id` | Delete task | 204 No Content |
-
-Errors use `400 Bad Request` for invalid or missing body inputs, and `404 Not Found` for nonexistent task IDs, with a consistent JSON `{ "error": "..." }` response.
-
-## Sample curl Output
-
-List all tasks:
+Start the server locally:
 
 ```bash
-curl -i http://localhost:3000/tasks
+npm start
 ```
 
-Response:
-```http
-HTTP/1.1 200 OK
-Content-Type: application/json; charset=utf-8
-Content-Length: 184
+*(If cloning for the first time, run `npm install` first).*
 
-[
-  {"id":1,"title":"Learn Express","done":false},
-  {"id":2,"title":"Build a CRUD API","done":false},
-  {"id":3,"title":"Test with Swagger UI","done":true}
-]
-```
+The API will be live at `http://localhost:3000`.
 
-Create a new task:
+- API Information: `http://localhost:3000/`
+- Health check: `http://localhost:3000/health`
+- Swagger UI docs: `http://localhost:3000/docs`
 
+---
+
+## API Reference & Auth Requirements
+
+| Method | Endpoint | Description | Auth Required? | Header |
+|---|---|---|---|---|
+| `POST` | `/auth/signup` | Register a new user | No | `Content-Type: application/json` |
+| `POST` | `/auth/login` | Authenticate & return JWT | No | `Content-Type: application/json` |
+| `POST` | `/auth/logout` | End user session | **Yes** | `Authorization: Bearer <token>` |
+| `GET` | `/public/info` | Public welcome information | No | None |
+| `GET` | `/protected/profile` | Read user profile data | **Yes** | `Authorization: Bearer <token>` |
+| `GET` | `/protected/dashboard` | Access protected dashboard | **Yes** | `Authorization: Bearer <token>` |
+| `GET` | `/tasks` | List all tasks | No | None |
+| `GET` | `/tasks/:id` | Get single task | No | None |
+| `POST` | `/tasks` | Create task | No | `Content-Type: application/json` |
+| `PUT` | `/tasks/:id` | Update task | No | `Content-Type: application/json` |
+| `DELETE`| `/tasks/:id` | Delete task | No | None |
+
+---
+
+## Quick Testing with curl
+
+### 1. Register a new user
 ```bash
-curl -i -X POST http://localhost:3000/tasks \
+curl -i -X POST http://localhost:3000/auth/signup \
   -H "Content-Type: application/json" \
-  -d '{"title":"Dockerize full stack"}'
+  -d '{"email":"user@example.com","password":"securePassword123"}'
 ```
 
-Response:
-```http
-HTTP/1.1 201 Created
-Content-Type: application/json; charset=utf-8
-Content-Length: 54
-
-{"id":4,"title":"Dockerize full stack","done":false}
+### 2. Log in and get access token
+```bash
+curl -i -X POST http://localhost:3000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"user@example.com","password":"securePassword123"}'
 ```
 
-## Interactive API Documentation
+### 3. Call protected profile with token
+```bash
+curl -i http://localhost:3000/protected/profile \
+  -H "Authorization: Bearer <PASTE_YOUR_ACCESS_TOKEN>"
+```
 
-Visit `http://localhost:3000/docs` in your browser:
+### 4. Verify unauthenticated / tampered rejection (401)
+```bash
+# Missing token:
+curl -i http://localhost:3000/protected/profile
+# -> 401 Unauthorized: {"error":"Access token required"}
 
-![Swagger UI screenshot](./docs/swagger-screenshot.png)
+# Invalid/tampered token:
+curl -i http://localhost:3000/protected/profile \
+  -H "Authorization: Bearer invalidTokenString"
+# -> 401 Unauthorized: {"error":"Invalid or expired token"}
+```
 
-## Stages Completed (Week 1 - Assignment A3)
+---
 
-- **Stage 0: Postgres in Docker + gitignore**: Start containerized Postgres with persistent volume and configure `.gitignore`.
-- **Stage 1: connect via .env and create table**: Connect using `DATABASE_URL` via `pg`, auto-create `tasks` table, and seed 3 starter tasks.
-- **Stage 2: read from Postgres**: Implement parameterized reads for `GET /tasks` and `GET /tasks/:id`.
-- **Stage 3: full CRUD on Postgres**: Implement parameterized `POST /tasks` (`RETURNING *`), `PUT /tasks/:id`, and `DELETE /tasks/:id`.
-- **Stage 4: docker-compose the whole stack**: Create `Dockerfile` and `compose.yaml` with persistent volume `taskdata`.
-- **Stage 5: one-command stack + docs**: Document single-command startup, `.env.example`, curl samples, and DB inspection.
-- **Stage 6: AI vs me**: Autonomous AI rematch comparing containerized Docker + Postgres implementations.
+## Interactive Swagger UI with Bearer Auth
 
-## AI vs Me (Stage 6 Bonus)
+Open `http://localhost:3000/docs` in your browser. Click the green **Authorize** button, paste your JWT access token, and test protected endpoints directly.
 
-### The Prompt Given to the AI
+![Swagger UI Auth Screenshot](./docs/swagger-auth-screenshot.png)
 
-> "Containerize our Express task CRUD API with PostgreSQL. Use `pg` as the database driver and connect via `DATABASE_URL` from `.env`. Auto-create the `tasks` table with columns `id SERIAL PRIMARY KEY`, `title TEXT NOT NULL`, and `done BOOLEAN DEFAULT false`, and seed 3 starter tasks only when empty. Implement all 5 CRUD routes using parameterized queries (`$1`), keeping 400 and 404 error responses. Create a `Dockerfile` and a `compose.yaml` file defining `api` and `db` services with persistent volume storage for PostgreSQL so data survives a full restart."
+---
 
-### Code Differences & Analysis
+## Stages Completed (Week 2 - Assignment A4)
 
-1. **What did the AI do better?**
-   - The AI generated a very concise multi-row SQL INSERT query: `INSERT INTO tasks (title, done) VALUES ('Learn Express', false), ('Build a CRUD API', false), ('Test with Swagger UI', true);` for seeding starter data.
-   - The AI's `compose.yaml` configuration kept port mappings and service dependencies simple and functional.
-
-2. **What did the AI get wrong or quietly ignore?**
-   - In `app.js`, the AI omitted database connection retry logic: if PostgreSQL container took a few seconds to initialize, the AI app crashed immediately upon starting instead of retrying the connection.
-   - The AI missed strict body validation on `PUT /tasks/:id` (allowing empty body or unexpected fields to bypass without a 400 Bad Request error).
-   - The AI left out OpenAPI / Swagger UI integration in its quarantine version.
-
-3. **What did our prompt forget to specify — and what did the AI silently decide?**
-   - Our prompt did not specify the target port for quarantine; the AI defaulted to `3001` to prevent port collisions with the main app on `3000`.
-   - The prompt did not specify `.dockerignore`; the AI omitted `.dockerignore`, which could lead to unwanted host `node_modules` being copied into the container build context.
-
+- **Stage 0: setup server and supabase client**: Installed `@supabase/supabase-js`, initialized Supabase client, and configured `.env`.
+- **Stage 1: signup and login routes working**: Implemented `POST /auth/signup` and `POST /auth/login` with 400/401 validation.
+- **Stage 2: public route and unverified protected route**: Added `GET /public/info` and initial header check on `GET /protected/profile`.
+- **Stage 3: profile route token verification**: Verified JWTs via `supabase.auth.getUser(token)`, rejecting invalid tokens with 401.
+- **Stage 4: auth middleware and logout endpoint**: Created reusable `authMiddleware` guard applied to `/protected/profile`, `/protected/dashboard`, and `POST /auth/logout`.
+- **Stage 5: Swagger UI documentation with bearer auth**: Configured `securitySchemes` in `openapi.json` with Swagger Bearer padlock UI.
+- **Stage 6: publish to GitHub and write README**: Documented environment configuration, auth reference, curl flows, and setup instructions.
