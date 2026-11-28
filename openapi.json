@@ -1,55 +1,111 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Task API",
+    "title": "Task & Auth API",
     "version": "1.0.0",
-    "description": "A simple in-memory CRUD API for managing tasks."
+    "description": "Secure API with Supabase Auth, JWT verification, and CRUD operations."
   },
   "servers": [
     { "url": "http://localhost:3000" }
   ],
   "tags": [
+    { "name": "Authentication", "description": "User registration, login and session management" },
+    { "name": "Protected", "description": "Endpoints guarded by Bearer JWT authentication" },
+    { "name": "Public", "description": "Public unrestricted endpoints" },
     { "name": "Tasks", "description": "Create, read, update and delete tasks" },
     { "name": "System", "description": "API information and health" }
   ],
   "paths": {
-    "/": {
-      "get": {
-        "tags": ["System"],
-        "summary": "Get API information",
-        "responses": {
-          "200": {
-            "description": "API information",
-            "content": {
-              "application/json": {
-                "schema": { "type": "object" },
-                "example": {
-                  "name": "Task API",
-                  "version": "1.0.0",
-                  "endpoints": ["GET /tasks", "GET /tasks/:id", "POST /tasks", "PUT /tasks/:id", "DELETE /tasks/:id"]
+    "/auth/signup": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Register a new user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "example": "user@example.com" },
+                  "password": { "type": "string", "example": "password123" }
                 }
               }
             }
           }
+        },
+        "responses": {
+          "201": { "description": "User created successfully" },
+          "400": { "description": "Missing email or password" }
         }
       }
     },
-    "/health": {
-      "get": {
-        "tags": ["System"],
-        "summary": "Check whether the server is running",
-        "responses": {
-          "200": {
-            "description": "Server is healthy",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": { "status": { "type": "string", "example": "ok" } }
+    "/auth/login": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Authenticate user and receive JWT",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "example": "user@example.com" },
+                  "password": { "type": "string", "example": "password123" }
                 }
               }
             }
           }
+        },
+        "responses": {
+          "200": { "description": "Authentication successful" },
+          "400": { "description": "Missing fields" },
+          "401": { "description": "Invalid login credentials" }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "End user session",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "204": { "description": "Logged out successfully" },
+          "401": { "description": "Access token required or invalid" }
+        }
+      }
+    },
+    "/public/info": {
+      "get": {
+        "tags": ["Public"],
+        "summary": "Read public information without authentication",
+        "responses": {
+          "200": { "description": "Public welcome message" }
+        }
+      }
+    },
+    "/protected/profile": {
+      "get": {
+        "tags": ["Protected"],
+        "summary": "Read authenticated user profile",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "User profile metadata" },
+          "401": { "description": "Access token required, invalid, or expired" }
+        }
+      }
+    },
+    "/protected/dashboard": {
+      "get": {
+        "tags": ["Protected"],
+        "summary": "Access protected dashboard",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Protected dashboard data" },
+          "401": { "description": "Access token required, invalid, or expired" }
         }
       }
     },
@@ -58,17 +114,7 @@
         "tags": ["Tasks"],
         "summary": "List all tasks",
         "responses": {
-          "200": {
-            "description": "Array of tasks",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": { "$ref": "#/components/schemas/Task" }
-                }
-              }
-            }
-          }
+          "200": { "description": "A list of tasks" }
         }
       },
       "post": {
@@ -78,130 +124,98 @@
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/CreateTask" },
-              "example": { "title": "Buy milk" }
+              "schema": {
+                "type": "object",
+                "required": ["title"],
+                "properties": {
+                  "title": { "type": "string", "example": "Buy groceries" }
+                }
+              }
             }
           }
         },
         "responses": {
-          "201": {
-            "description": "Task created",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Task" } }
-            }
-          },
-          "400": { "$ref": "#/components/responses/BadRequest" }
+          "201": { "description": "Task created" },
+          "400": { "description": "Validation error" }
         }
       }
     },
     "/tasks/{id}": {
-      "parameters": [
-        {
-          "name": "id",
-          "in": "path",
-          "required": true,
-          "description": "Numeric task ID",
-          "schema": { "type": "integer" }
-        }
-      ],
       "get": {
         "tags": ["Tasks"],
-        "summary": "Get one task",
+        "summary": "Get one task by ID",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
         "responses": {
-          "200": {
-            "description": "Task found",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Task" } }
-            }
-          },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "200": { "description": "The requested task" },
+          "404": { "description": "Task not found" }
         }
       },
       "put": {
         "tags": ["Tasks"],
-        "summary": "Update a task title and/or completion state",
+        "summary": "Update a task",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/UpdateTask" },
-              "example": { "done": true }
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": { "type": "string" },
+                  "done": { "type": "boolean" }
+                }
+              }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Task updated",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Task" } }
-            }
-          },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "200": { "description": "Task updated" },
+          "400": { "description": "Bad request" },
+          "404": { "description": "Task not found" }
         }
       },
       "delete": {
         "tags": ["Tasks"],
         "summary": "Delete a task",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
         "responses": {
-          "204": { "description": "Task deleted; response body is empty" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "204": { "description": "Task deleted" },
+          "404": { "description": "Task not found" }
+        }
+      }
+    },
+    "/": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Get API information",
+        "responses": {
+          "200": { "description": "API information" }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Check whether server is running",
+        "responses": {
+          "200": { "description": "Server is healthy" }
         }
       }
     }
   },
   "components": {
-    "schemas": {
-      "Task": {
-        "type": "object",
-        "required": ["id", "title", "done"],
-        "properties": {
-          "id": { "type": "integer", "example": 1 },
-          "title": { "type": "string", "example": "Learn Express" },
-          "done": { "type": "boolean", "example": false }
-        }
-      },
-      "CreateTask": {
-        "type": "object",
-        "required": ["title"],
-        "properties": {
-          "title": { "type": "string", "minLength": 1, "example": "Buy milk" }
-        }
-      },
-      "UpdateTask": {
-        "type": "object",
-        "minProperties": 1,
-        "properties": {
-          "title": { "type": "string", "minLength": 1 },
-          "done": { "type": "boolean" }
-        },
-        "additionalProperties": false
-      }
-    },
-    "responses": {
-      "BadRequest": {
-        "description": "Invalid request body",
-        "content": {
-          "application/json": {
-            "schema": {
-              "type": "object",
-              "properties": { "error": { "type": "string" } }
-            },
-            "example": { "error": "title is required and must be a non-empty string" }
-          }
-        }
-      },
-      "NotFound": {
-        "description": "Task does not exist",
-        "content": {
-          "application/json": {
-            "schema": {
-              "type": "object",
-              "properties": { "error": { "type": "string" } }
-            },
-            "example": { "error": "Task 99 not found" }
-          }
-        }
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Enter your Supabase JWT access token with Bearer prefix"
       }
     }
   }
