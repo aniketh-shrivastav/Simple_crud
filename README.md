@@ -1,6 +1,22 @@
-# Task CRUD API with SQLite Persistence
+# Task CRUD API with Containerized PostgreSQL
 
-A production-ready, beginner-friendly REST API built with Node.js, Express, better-sqlite3, and Swagger UI. This assignment moves in-memory CRUD storage to a persistent SQLite database as part of FlyRank Backend Track Week 3 (Assignment A2).
+A production-ready REST API built with Node.js, Express, PostgreSQL, and Docker. This assignment containerizes the application and database as part of FlyRank Backend Track (Assignment A3: Containerize your stack).
+
+## Stage 0: Run PostgreSQL in Docker
+
+Run the official PostgreSQL container with persistent volume storage:
+
+```bash
+docker run --name taskdb -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=tasks \
+  -p 5432:5432 -v taskdata:/var/lib/postgresql/data -d postgres
+```
+
+Access the database CLI inside the container:
+
+```bash
+docker exec -it taskdb psql -U postgres -d tasks
+```
+
 
 ## Why SQLite?
 
