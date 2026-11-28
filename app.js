@@ -2,6 +2,7 @@ const express = require("express");
 const swaggerUi = require("swagger-ui-express");
 const openapi = require("./openapi.json");
 const db = require("./db");
+const supabase = require("./supabase");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -146,6 +147,6 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Task API running at http://localhost:${PORT}`);
+  console.log(`Server running and connected to Supabase at http://localhost:${PORT}`);
   console.log(`Swagger UI available at http://localhost:${PORT}/docs`);
 });
