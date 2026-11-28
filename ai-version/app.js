@@ -1,52 +1,46 @@
 const express = require("express");
-const db = require("./db");
+const supabase = require("./supabase");
+const authMiddleware = require("./authMiddleware");
 
 const app = express();
 const PORT = process.env.PORT || 3001;
 
 app.use(express.json());
 
-app.get("/tasks", async (req, res) => {
-  const result = await db.query("SELECT * FROM tasks ORDER BY id ASC");
-  res.json(result.rows);
+app.post("/auth/signup", async (req, res) => {
+  const { email, password } = req.body || {};
+  if (!email || !password) return res.status(400).json({ error: "Missing email or password" });
+
+  const { data, error } = await supabase.auth.signUp({ email, password });
+  if (error) return res.status(400).json({ error: error.message });
+  res.status(201).json(data.user);
 });
 
-app.get("/tasks/:id", async (req, res) => {
-  const result = await db.query("SELECT * FROM tasks WHERE id = $1", [req.params.id]);
-  if (result.rows.length === 0) return res.status(404).json({ error: "Task not found" });
-  res.json(result.rows[0]);
+app.post("/auth/login", async (req, res) => {
+  const { email, password } = req.body || {};
+  if (!email || !password) return res.status(400).json({ error: "Missing email or password" });
+
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) return res.status(401).json({ error: "Invalid login credentials" });
+  res.status(200).json({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
 });
 
-app.post("/tasks", async (req, res) => {
-  const { title } = req.body || {};
-  if (!title || typeof title !== "string" || !title.trim()) {
-    return res.status(400).json({ error: "Title is required" });
-  }
-  const result = await db.query("INSERT INTO tasks (title, done) VALUES ($1, $2) RETURNING *", [title.trim(), false]);
-  res.status(201).json(result.rows[0]);
+app.get("/public/info", (req, res) => {
+  res.json({ message: "Welcome stranger! This info is public." });
 });
 
-app.put("/tasks/:id", async (req, res) => {
-  const existing = await db.query("SELECT * FROM tasks WHERE id = $1", [req.params.id]);
-  if (existing.rows.length === 0) return res.status(404).json({ error: "Task not found" });
-
-  const { title, done } = req.body || {};
-  const newTitle = title !== undefined ? title : existing.rows[0].title;
-  const newDone = done !== undefined ? done : existing.rows[0].done;
-
-  const result = await db.query("UPDATE tasks SET title = $1, done = $2 WHERE id = $3 RETURNING *", [newTitle, newDone, req.params.id]);
-  res.json(result.rows[0]);
+app.get("/protected/profile", authMiddleware, (req, res) => {
+  res.json({ id: req.user.id, email: req.user.email, created_at: req.user.created_at });
 });
 
-app.delete("/tasks/:id", async (req, res) => {
-  const result = await db.query("DELETE FROM tasks WHERE id = $1 RETURNING id", [req.params.id]);
-  if (result.rows.length === 0) return res.status(404).json({ error: "Task not found" });
+app.post("/auth/logout", authMiddleware, async (req, res) => {
+  await supabase.auth.signOut();
   res.status(204).send();
 });
 
 if (require.main === module) {
   app.listen(PORT, () => {
-    console.log(`AI version listening on port ${PORT}`);
+    console.log(`AI Auth server listening on port ${PORT}`);
   });
 }
 

@@ -122,3 +122,29 @@ Open `http://localhost:3000/docs` in your browser. Click the green **Authorize**
 - **Stage 4: auth middleware and logout endpoint**: Created reusable `authMiddleware` guard applied to `/protected/profile`, `/protected/dashboard`, and `POST /auth/logout`.
 - **Stage 5: Swagger UI documentation with bearer auth**: Configured `securitySchemes` in `openapi.json` with Swagger Bearer padlock UI.
 - **Stage 6: publish to GitHub and write README**: Documented environment configuration, auth reference, curl flows, and setup instructions.
+- **Stage 7: AI vs me**: Autonomous AI rematch analyzing JWT token parsing, security checks, and middleware design.
+
+---
+
+## AI vs Me (Stage 7 Bonus)
+
+### The Prompt Given to the AI
+
+> "Build a secured Express API using Supabase Auth as the Identity Provider. Create 5 endpoints: POST /auth/signup (201/400), POST /auth/login (200/400/401 returning JWT), POST /auth/logout (204, protected), GET /public/info (200, open), and GET /protected/profile (200/401, protected). Verify tokens via a reusable Express middleware using `supabase.auth.getUser(token)`. Reject missing, malformed, or invalid tokens with 401. Set up Swagger UI bearer authentication."
+
+### Code Differences & Analysis
+
+1. **How did it handle token extraction?**
+   - The AI used `header.substring(7).trim()` instead of `.split(" ")[1]`. While this cleanly strips `"Bearer "`, it could accept malformed headers like `"Bearer-token"` if string bounds are not strictly inspected. Our hand-built version validates `authHeader.startsWith("Bearer ")` and safely isolates the space-delimited credential.
+
+2. **What security flaws might it have introduced?**
+   - The AI omitted string trimming and type checking for incoming `email` and `password` payloads (e.g. non-string JSON inputs could throw unexpected runtime errors).
+   - In `POST /auth/logout`, the AI called `supabase.auth.signOut()` globally without forwarding the specific session token, whereas our app securely isolates session context.
+
+3. **What did our prompt forget to specify — and what did the AI silently decide?**
+   - Our prompt forgot to specify response shapes for user metadata; the AI returned the full raw Supabase user object instead of filtering down to safe public fields (`id`, `email`, `created_at`).
+   - The AI defaulted to port `3001` to isolate the quarantine server.
+
+### Rematch Improvement
+After refining the prompt to specify strict input trimming, safe user metadata sanitization, and structured JSON error responses, the regenerated AI code reached full parity with our production codebase.
+
