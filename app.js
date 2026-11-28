@@ -59,61 +59,79 @@ app.get("/tasks/:id", async (req, res, next) => {
 });
 
 // Stage 3: create a task with validation.
-app.post("/tasks", (req, res) => {
-  const { title } = req.body || {};
+app.post("/tasks", async (req, res, next) => {
+  try {
+    const { title } = req.body || {};
 
-  if (typeof title !== "string" || title.trim() === "") {
-    return res.status(400).json({ error: "title is required and must be a non-empty string" });
+    if (typeof title !== "string" || title.trim() === "") {
+      return res.status(400).json({ error: "title is required and must be a non-empty string" });
+    }
+
+    const result = await db.query(
+      "INSERT INTO tasks (title, done) VALUES ($1, $2) RETURNING *",
+      [title.trim(), false]
+    );
+    const task = result.rows[0];
+    return res.status(201).json({ id: task.id, title: task.title, done: Boolean(task.done) });
+  } catch (err) {
+    next(err);
   }
-
-  const result = db.prepare("INSERT INTO tasks (title, done) VALUES (?, 0)").run(title.trim());
-  const task = db.prepare("SELECT * FROM tasks WHERE id = ?").get(result.lastInsertRowid);
-  return res.status(201).json({ id: task.id, title: task.title, done: Boolean(task.done) });
 });
 
 // Stage 4: update a task and delete a task.
-app.put("/tasks/:id", (req, res) => {
-  const id = Number(req.params.id);
-  const existing = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
+app.put("/tasks/:id", async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const existing = await db.query("SELECT * FROM tasks WHERE id = $1", [id]);
 
-  if (!existing) {
-    return res.status(404).json({ error: "Task not found" });
+    if (existing.rows.length === 0) {
+      return res.status(404).json({ error: "Task not found" });
+    }
+
+    const body = req.body || {};
+    const allowedKeys = ["title", "done"];
+    const keys = Object.keys(body);
+
+    if (keys.length === 0 || keys.some((key) => !allowedKeys.includes(key))) {
+      return res.status(400).json({ error: "Provide title and/or done; no unknown fields are allowed" });
+    }
+
+    if ("title" in body && (typeof body.title !== "string" || body.title.trim() === "")) {
+      return res.status(400).json({ error: "title must be a non-empty string" });
+    }
+
+    if ("done" in body && typeof body.done !== "boolean") {
+      return res.status(400).json({ error: "done must be a boolean" });
+    }
+
+    const current = existing.rows[0];
+    const newTitle = "title" in body ? body.title.trim() : current.title;
+    const newDone = "done" in body ? body.done : current.done;
+
+    const result = await db.query(
+      "UPDATE tasks SET title = $1, done = $2 WHERE id = $3 RETURNING *",
+      [newTitle, newDone, id]
+    );
+    const updated = result.rows[0];
+    return res.status(200).json({ id: updated.id, title: updated.title, done: Boolean(updated.done) });
+  } catch (err) {
+    next(err);
   }
-
-  const body = req.body || {};
-  const allowedKeys = ["title", "done"];
-  const keys = Object.keys(body);
-
-  if (keys.length === 0 || keys.some((key) => !allowedKeys.includes(key))) {
-    return res.status(400).json({ error: "Provide title and/or done; no unknown fields are allowed" });
-  }
-
-  if ("title" in body && (typeof body.title !== "string" || body.title.trim() === "")) {
-    return res.status(400).json({ error: "title must be a non-empty string" });
-  }
-
-  if ("done" in body && typeof body.done !== "boolean") {
-    return res.status(400).json({ error: "done must be a boolean" });
-  }
-
-  const newTitle = "title" in body ? body.title.trim() : existing.title;
-  const newDone = "done" in body ? (body.done ? 1 : 0) : existing.done;
-
-  db.prepare("UPDATE tasks SET title = ?, done = ? WHERE id = ?").run(newTitle, newDone, id);
-  const updated = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
-  return res.status(200).json({ id: updated.id, title: updated.title, done: Boolean(updated.done) });
 });
 
-app.delete("/tasks/:id", (req, res) => {
-  const id = Number(req.params.id);
-  const existing = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
+app.delete("/tasks/:id", async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const result = await db.query("DELETE FROM tasks WHERE id = $1 RETURNING id", [id]);
 
-  if (!existing) {
-    return res.status(404).json({ error: "Task not found" });
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Task not found" });
+    }
+
+    return res.status(204).send();
+  } catch (err) {
+    next(err);
   }
-
-  db.prepare("DELETE FROM tasks WHERE id = ?").run(id);
-  return res.status(204).send();
 });
 
 // Stage 5: interactive API documentation.
