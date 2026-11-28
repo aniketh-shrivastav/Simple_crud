@@ -28,25 +28,34 @@ app.get("/health", (req, res) => {
 });
 
 // Stage 2: read all tasks and one task.
-app.get("/tasks", (req, res) => {
-  const rows = db.prepare("SELECT id, title, done FROM tasks").all();
-  const taskList = rows.map((task) => ({
-    id: task.id,
-    title: task.title,
-    done: Boolean(task.done)
-  }));
-  res.status(200).json(taskList);
+app.get("/tasks", async (req, res, next) => {
+  try {
+    const result = await db.query("SELECT * FROM tasks ORDER BY id ASC");
+    const taskList = result.rows.map((task) => ({
+      id: task.id,
+      title: task.title,
+      done: Boolean(task.done)
+    }));
+    res.status(200).json(taskList);
+  } catch (err) {
+    next(err);
+  }
 });
 
-app.get("/tasks/:id", (req, res) => {
-  const id = Number(req.params.id);
-  const row = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
+app.get("/tasks/:id", async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const result = await db.query("SELECT * FROM tasks WHERE id = $1", [id]);
 
-  if (!row) {
-    return res.status(404).json({ error: "Task not found" });
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Task not found" });
+    }
+
+    const row = result.rows[0];
+    return res.status(200).json({ id: row.id, title: row.title, done: Boolean(row.done) });
+  } catch (err) {
+    next(err);
   }
-
-  return res.status(200).json({ id: row.id, title: row.title, done: Boolean(row.done) });
 });
 
 // Stage 3: create a task with validation.
