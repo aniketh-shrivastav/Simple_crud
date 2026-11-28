@@ -1,154 +1,123 @@
-# Task CRUD API with Containerized PostgreSQL
+# Task CRUD API (Containerized PostgreSQL Stack)
 
-A production-ready REST API built with Node.js, Express, PostgreSQL, and Docker. This assignment containerizes the application and database as part of FlyRank Backend Track (Assignment A3: Containerize your stack).
+A production-ready REST API built with Node.js, Express, PostgreSQL, Docker, and Docker Compose. This repository demonstrates how to take a CRUD API and run it against a real PostgreSQL database inside a Docker container, with zero host setup required.
 
-## Stage 0: Run PostgreSQL in Docker
+## One Command to Run Everything
 
-Run the official PostgreSQL container with persistent volume storage:
+To start both the API server and the PostgreSQL database container:
 
 ```bash
-docker run --name taskdb -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=tasks \
-  -p 5432:5432 -v taskdata:/var/lib/postgresql/data -d postgres
+docker compose up
 ```
 
-Access the database CLI inside the container:
+*(To run detached in background: `docker compose up -d`)*
+
+Once started:
+- API is running at: `http://localhost:3000`
+- Swagger UI documentation: `http://localhost:3000/docs`
+- Health check: `http://localhost:3000/health`
+- Database runs on port: `5432`
+
+To shut down the stack while keeping data safe in the persistent volume:
+
+```bash
+docker compose down
+```
+
+## Environment Variables
+
+Copy `.env.example` to `.env` before running locally outside Docker:
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Description | Default / Example Value |
+|---|---|---|
+| `DATABASE_URL` | PostgreSQL connection string | `postgres://postgres:dev@localhost:5432/tasks` (local) or `postgres://postgres:dev@db:5432/tasks` (docker) |
+| `PORT` | API server port | `3000` |
+
+> **Note:** `.env` is git-ignored to prevent leaking database passwords and secrets. `.env.example` is committed as a reference template.
+
+## Database Verification (PostgreSQL in Docker)
+
+Access the running database container with `psql` to view relations and query tasks:
 
 ```bash
 docker exec -it taskdb psql -U postgres -d tasks
 ```
 
-
-## Why SQLite?
-
-- **Single file on disk:** The entire database lives in a single local file (`tasks.db`).
-- **Zero configuration:** No database server (e.g. Postgres, MySQL) needs to be installed, running, or managed.
-- **True persistence:** Unlike in-memory data, your tasks survive server restarts, crash loops, and system reboots.
-- **Safe & synchronous:** Uses `better-sqlite3` for clean, synchronous queries without async/await clutter and protects against SQL injection via parameterized queries.
-
-## Where the Database Lives
-
-- The database file is located at `tasks.db` in the project root.
-- **Automatic initialization:** If `tasks.db` does not exist when the application starts, it is created automatically.
-- **Automatic schema & seeding:** The `tasks` table is created (`CREATE TABLE IF NOT EXISTS`) and seeded with three starter tasks only if the table is empty.
-- **Git-ignored:** `tasks.db` is included in `.gitignore` so that every fresh clone starts clean without committing binary database states.
-
-## Install and Run
-
-Run this single command to start the project:
-
-```bash
-npm start
-```
-
-*(If cloning for the first time, run `npm install` first).*
-
-The API starts at `http://localhost:3000`.
-
-- API information: http://localhost:3000/
-- Health check: http://localhost:3000/health
-- Swagger UI interactive docs: http://localhost:3000/docs
-
-## Database Inspection (DB Browser for SQLite)
-
-You can open `tasks.db` in [DB Browser for SQLite](https://sqlitebrowser.org/) to view the table and rows directly.
-
-![DB Browser for SQLite](./docs/db-browser-screenshot.png)
-
-## Example SQL Query (from Stage 4 Exploration)
-
-During Stage 4, SQL queries were executed directly against `tasks.db`:
-
+Inside `psql`:
 ```sql
-SELECT * FROM tasks WHERE done = 1;
+\dt
+SELECT * FROM tasks;
 ```
 
-**Result:**
-```text
-[ { id: 3, title: 'Test with Swagger UI', done: 1 } ]
-```
-This query returns only the tasks where the `done` status flag is set to `1` (true). Changes made directly in DB Browser or via SQL queries reflect immediately in the API's `GET /tasks` responses without needing a server restart, because both read from the exact same SQLite database file.
+![PostgreSQL Database Screenshot](./docs/postgres-db-screenshot.png)
 
 ## Endpoints
 
-| Method | Path | Purpose | Success status |
+| Method | Path | Purpose | Success Status |
 |---|---|---|---|
-| GET | `/` | API information | 200 |
-| GET | `/health` | Health check | 200 |
-| GET | `/tasks` | List all tasks | 200 |
-| GET | `/tasks/:id` | Get one task by ID | 200 |
-| POST | `/tasks` | Create new task | 201 |
-| PUT | `/tasks/:id` | Update title and/or done | 200 |
-| DELETE | `/tasks/:id` | Delete task by ID | 204 |
+| GET | `/` | API Information | 200 OK |
+| GET | `/health` | Health Check | 200 OK |
+| GET | `/tasks` | List all tasks | 200 OK |
+| GET | `/tasks/:id` | Get single task | 200 OK |
+| POST | `/tasks` | Create new task | 201 Created |
+| PUT | `/tasks/:id` | Update title and/or done | 200 OK |
+| DELETE | `/tasks/:id` | Delete task | 204 No Content |
 
-Errors return `400` for invalid body / missing fields and `404` for unknown IDs, with a consistent JSON error message: `{ "error": "..." }`.
+Errors use `400 Bad Request` for invalid or missing body inputs, and `404 Not Found` for nonexistent task IDs, with a consistent JSON `{ "error": "..." }` response.
 
-## Test with curl
+## Sample curl Output
 
 List all tasks:
+
 ```bash
 curl -i http://localhost:3000/tasks
 ```
 
-Get a single task:
-```bash
-curl -i http://localhost:3000/tasks/1
+Response:
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+Content-Length: 184
+
+[
+  {"id":1,"title":"Learn Express","done":false},
+  {"id":2,"title":"Build a CRUD API","done":false},
+  {"id":3,"title":"Test with Swagger UI","done":true}
+]
 ```
 
 Create a new task:
+
 ```bash
 curl -i -X POST http://localhost:3000/tasks \
   -H "Content-Type: application/json" \
-  -d '{"title":"Buy groceries"}'
+  -d '{"title":"Dockerize full stack"}'
 ```
 
-Update a task (e.g., mark as done):
-```bash
-curl -i -X PUT http://localhost:3000/tasks/1 \
-  -H "Content-Type: application/json" \
-  -d '{"done":true}'
-```
+Response:
+```http
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+Content-Length: 54
 
-Delete a task:
-```bash
-curl -i -X DELETE http://localhost:3000/tasks/1
+{"id":4,"title":"Dockerize full stack","done":false}
 ```
 
 ## Interactive API Documentation
 
-Interactive OpenAPI / Swagger UI documentation is available at `http://localhost:3000/docs`:
+Visit `http://localhost:3000/docs` in your browser:
 
 ![Swagger UI screenshot](./docs/swagger-screenshot.png)
 
-## Assignment Stages (Week 3 - Assignment A2)
+## Stages Completed (Week 1 - Assignment A3)
 
-- **Stage 0: create SQLite database**: Install `better-sqlite3`, initialize `tasks.db`, create `tasks` table, and seed 3 initial tasks when table is empty.
-- **Stage 1: database read endpoints**: Teach `GET /tasks` and `GET /tasks/:id` to read rows from SQLite using parameterized queries.
-- **Stage 2: insert into database**: Update `POST /tasks` to insert new tasks into SQLite with `INSERT INTO tasks (title, done) VALUES (?, 0)`.
-- **Stage 3: update and delete with SQL**: Implement `UPDATE tasks SET title = ?, done = ? WHERE id = ?` and `DELETE FROM tasks WHERE id = ?`, removing in-memory storage.
-- **Stage 4: explored SQLite**: Query database directly using raw SQL and DB Browser for SQLite.
-- **Stage 5: database documentation**: Comprehensive documentation detailing SQLite integration, startup commands, queries, and screenshots.
-- **Stage 6: AI vs me**: Autonomous AI benchmark migration comparison and prompt reflection.
-
-## AI vs Me (Stage 6 Bonus)
-
-### The Prompt Given to the AI
-
-> "Convert our in-memory Express task CRUD API to a persistent SQLite database using `better-sqlite3`. The database file must be named `tasks.db` and created if missing. The `tasks` table must have columns `id` (INTEGER PRIMARY KEY AUTOINCREMENT), `title` (TEXT NOT NULL), and `done` (INTEGER NOT NULL DEFAULT 0). Seed three starter tasks ('Learn Express', 'Build a CRUD API', 'Test with Swagger UI') only when the table is empty. Keep the 5 REST endpoints (GET /tasks, GET /tasks/:id, POST /tasks, PUT /tasks/:id, DELETE /tasks/:id) with identical contracts, 400 validation, 404 for missing IDs, and parameterized queries."
-
-### Code Differences & Analysis
-
-1. **What did the AI do better?**
-   - In `ai-version/db.js`, the AI used `db.transaction()` to wrap the seeding of the 3 starter tasks. Doing multiple inserts inside a SQLite transaction is much faster and ensures atomicity (either all 3 tasks seed or none do).
-   - In `app.js`, the AI used object spread syntax `rows.map(r => ({ ...r, done: Boolean(r.done) }))` which was slightly more concise.
-
-2. **What did the AI get wrong or quietly ignore?**
-   - The AI omitted strict body key checking on `PUT /tasks/:id`. Our hand-built version strictly forbids unexpected/unknown fields and requires title to be a non-empty string.
-   - The AI missed the custom JSON body parsing error middleware (`SyntaxError && "body" in err`) that produces a consistent 400 Bad Request JSON response.
-
-3. **What did our prompt forget to specify — and what did the AI silently decide?**
-   - The prompt did not specify the exact default PORT or export mechanism; the AI chose port `3001` to avoid conflicting with port `3000`.
-   - The prompt did not specify how boolean values in SQLite (0/1) should be serialized; the AI independently converted integers to boolean with `Boolean(r.done)`.
-
-### Rematch Improvement
-After refining the prompt to specify strict body validation, custom JSON syntax error handling, and Swagger documentation integration, the regenerated code was nearly identical in behavior to our production `app.js`.
-
+- **Stage 0: Postgres in Docker + gitignore**: Start containerized Postgres with persistent volume and configure `.gitignore`.
+- **Stage 1: connect via .env and create table**: Connect using `DATABASE_URL` via `pg`, auto-create `tasks` table, and seed 3 starter tasks.
+- **Stage 2: read from Postgres**: Implement parameterized reads for `GET /tasks` and `GET /tasks/:id`.
+- **Stage 3: full CRUD on Postgres**: Implement parameterized `POST /tasks` (`RETURNING *`), `PUT /tasks/:id`, and `DELETE /tasks/:id`.
+- **Stage 4: docker-compose the whole stack**: Create `Dockerfile` and `compose.yaml` with persistent volume `taskdata`.
+- **Stage 5: one-command stack + docs**: Document single-command startup, `.env.example`, curl samples, and DB inspection.
